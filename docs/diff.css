@@ -1,0 +1,43 @@
+/* page-specific styles on top of style.css */
+html, body { height: auto; }
+body { display: block; }
+.top.sticky { position: sticky; top: 0; z-index: 1000; background: var(--surface); }
+.stepper { display: inline-flex; gap: 4px; }
+.stepper .chip { padding: 4px 9px; }
+.jump { display: flex; gap: 14px; font-size: 13px; width: 100%; }
+.jump a { color: var(--text-2); text-decoration: none; }
+.jump a:hover { color: var(--accent); }
+main { padding: 12px 16px 24px; max-width: 1500px; margin: 0 auto; }
+section[id], .card[id] { scroll-margin-top: 150px; }
+.overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 12px; }
+.overview .map-wrap { position: relative; min-height: 520px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.table-card { display: flex; flex-direction: column; }
+.table-card .table-wrap { max-height: 430px; }
+.table-head { align-items: baseline; }
+tbody tr.sel td { font-weight: 600; }
+td .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.detail { margin-top: 18px; }
+.detail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.zone-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.zone-pills button { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); cursor: pointer; }
+.zone-pills button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stats { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 10px 0 12px; }
+.card { margin-bottom: 12px; }
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.card-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip.small { padding: 3px 8px; font-size: 12px; }
+.chart-box { position: relative; height: 260px; }
+.chart-box.tall { height: 340px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid2 .card { margin-bottom: 0; }
+#sec-month { margin-top: 12px; }
+.foot { margin-top: 16px; }
+.legend .bar { width: 200px; }
+.zone-label { font-size: 11px; }
+@media (max-width: 1000px) {
+  .overview, .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .overview .map-wrap { min-height: 380px; }
+  .jump { display: none; }
+  section[id], .card[id] { scroll-margin-top: 220px; }
+}

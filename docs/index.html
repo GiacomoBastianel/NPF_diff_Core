@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Core net position forecast error</title>
+<meta name="description" content="Actual Core day-ahead net positions compared with the D2CF forecast, per bidding zone, from JAO data.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="diff.css">
+</head>
+<body>
+<header class="top sticky">
+  <div class="title">
+    <h1>Core net position forecast error</h1>
+    <p class="sub" id="range-label">Loading data…</p>
+  </div>
+  <div class="controls" role="group" aria-label="Time period">
+    <span class="stepper">
+      <button class="chip" id="prev" title="Previous period (←)" aria-label="Previous period">◀</button>
+      <button class="chip" id="next" title="Next period (→)" aria-label="Next period">▶</button>
+    </span>
+    <div class="chips" id="quick">
+      <button data-p="all" class="chip">All time</button>
+      <button data-p="last7" class="chip">7 days</button>
+      <button data-p="last30" class="chip">30 days</button>
+      <button data-p="last90" class="chip">90 days</button>
+      <button data-p="last365" class="chip">12 months</button>
+    </div>
+    <label class="field">Year <select id="year"><option value="">–</option></select></label>
+    <label class="field">Month <select id="month"><option value="">–</option></select></label>
+    <div class="field custom">
+      <input type="date" id="from" aria-label="From date">
+      <span aria-hidden="true">→</span>
+      <input type="date" id="to" aria-label="To date">
+      <button id="apply" class="chip">Apply</button>
+    </div>
+  </div>
+  <nav class="jump" aria-label="Sections">
+    <a href="#sec-overview">Overview</a>
+    <a href="#sec-series">Time series</a>
+    <a href="#sec-dist">Distribution</a>
+    <a href="#sec-profile">By hour</a>
+    <a href="#sec-month">By month</a>
+  </nav>
+</header>
+
+<main>
+  <section id="sec-overview" class="overview">
+    <div class="map-wrap">
+      <div id="map" aria-label="Map of Core zones coloured by forecast error"></div>
+      <div class="map-options">
+        <div class="seg" role="group" aria-label="Map metric">
+          <button data-m="bias" class="on">Bias</button>
+          <button data-m="mae">MAE</button>
+          <button data-m="rmse">RMSE</button>
+          <button data-m="rel">MAE / |NP|</button>
+        </div>
+      </div>
+      <div class="legend" id="legend" aria-hidden="true"></div>
+    </div>
+    <div class="card table-card">
+      <div class="table-head">
+        <h2>Forecast error per zone</h2>
+        <span class="sub" id="core-summary"></span>
+      </div>
+      <div class="table-wrap"><table id="table"></table></div>
+      <p class="note">Error = actual − forecast (MW, hourly). Bias &gt; 0: the zone exported more (or imported less) than forecast.
+        MAE: mean absolute error. P95: 95th percentile of |error|. Direction: share of hours where forecast and actual have the same sign.
+        Click a row or a zone to see its details; ↑/↓ switch zone, ←/→ move the period.</p>
+    </div>
+  </section>
+
+  <section class="detail">
+    <div class="detail-head">
+      <h2 id="zone-title">Zone</h2>
+      <div class="zone-pills" id="zone-pills" role="group" aria-label="Zone"></div>
+    </div>
+    <div class="stats" id="zone-stats"></div>
+
+    <div class="card" id="sec-series">
+      <div class="card-head">
+        <h3 id="series-title">Actual vs forecast</h3>
+        <div class="card-tools">
+          <div class="seg small" role="group" aria-label="Series">
+            <button data-v="values" class="on">Values</button>
+            <button data-v="error">Error</button>
+          </div>
+          <button class="chip small" id="zoom-reset">Reset zoom</button>
+          <button class="chip small" id="zoom-apply">Use zoomed range as period</button>
+        </div>
+      </div>
+      <div class="chart-box tall"><canvas id="c-series"></canvas></div>
+      <p class="note" id="series-note">Drag across the chart to zoom, Shift + drag to pan.</p>
+    </div>
+
+    <div class="grid2">
+      <div class="card" id="sec-dist">
+        <div class="card-head"><h3>Distribution of hourly errors</h3></div>
+        <div class="chart-box"><canvas id="c-hist"></canvas></div>
+        <p class="note" id="hist-note"></p>
+      </div>
+      <div class="card" id="sec-profile">
+        <div class="card-head"><h3>Error by hour of day (local time)</h3></div>
+        <div class="chart-box"><canvas id="c-hour"></canvas></div>
+        <p class="note">Bars: bias. Line: MAE.</p>
+      </div>
+    </div>
+    <div class="card" id="sec-month">
+      <div class="card-head"><h3>Error by month</h3></div>
+      <div class="chart-box"><canvas id="c-month"></canvas></div>
+      <p class="note">Bars: bias. Line: MAE. Click a month to select it as the period.</p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    Actual: JAO Core net positions (netPos), Core-only (zone hub plus its HVDC virtual hubs to non-Core regions), hourly averages.
+    Forecast: JAO Core D2CF net positions (D-2 congestion forecast). Data from the
+    <a href="https://publicationtool.jao.eu/core/" target="_blank" rel="noopener">JAO Publication Tool</a>, updated twice a day.
+    <span id="generated"></span>
+  </footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
