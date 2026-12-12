@@ -1,5 +1,7 @@
 # Core net position forecast error
 
+You can access the webpage at [this link](https://giacomobastianel.github.io/NPF_diff_Core/#p=last90&z=DE_LU)
+
 How far are the **forecast net positions** used in Core flow-based capacity calculation (the D-2 congestion forecast,
 D2CF) from the **actual day-ahead net positions**? This page compares the two for every Core bidding zone and every
 hour since flow-based go-live (9 June 2022), for any period you choose.
