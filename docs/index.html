@@ -65,8 +65,8 @@
         <span class="sub" id="core-summary"></span>
       </div>
       <div class="table-wrap"><table id="table"></table></div>
-      <p class="note">Error = actual − forecast (MW, hourly). Bias &gt; 0: the zone exported more (or imported less) than forecast.
-        MAE: mean absolute error. P95: 95th percentile of |error|. Direction: share of hours where forecast and actual have the same sign.
+      <p class="note">Error = actual − forecast (hourly; all values in MW except Direction and r). Bias &gt; 0: the zone exported more (or imported less) than forecast.
+        MAE: mean absolute error. P1 / P99: 1st and 99th percentiles of the error, so 98% of hours fall between them. P95 |e|: 95th percentile of |error|. Direction: share of hours where forecast and actual have the same sign.
         Click a row or a zone to see its details; ↑/↓ switch zone, ←/→ move the period.</p>
     </div>
   </section>
@@ -88,6 +88,16 @@
           </div>
           <button class="chip small" id="zoom-reset">Reset zoom</button>
           <button class="chip small" id="zoom-apply">Use zoomed range as period</button>
+        </div>
+      </div>
+      <div class="series-zones">
+        <span class="lbl">Zones on chart</span>
+        <div class="zone-pills compare" id="series-zones" role="group" aria-label="Zones shown on the time series"></div>
+        <button class="chip small" id="compare-clear" hidden>Only selected zone</button>
+        <div class="seg small" id="lines-seg" role="group" aria-label="Lines shown">
+          <button data-l="both" class="on">Actual + forecast</button>
+          <button data-l="a">Actual</button>
+          <button data-l="f">Forecast</button>
         </div>
       </div>
       <div class="chart-box tall"><canvas id="c-series"></canvas></div>

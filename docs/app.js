@@ -14,7 +14,12 @@
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const $ = (s) => document.querySelector(s);
 
-  const state = { period: "last90", zone: "DE_LU", metric: "bias", view: "values", sortKey: "mae", sortDir: -1 };
+  const state = { period: "last90", zone: "DE_LU", compare: [], lines: "both", metric: "bias", view: "values", sortKey: "mae", sortDir: -1 };
+  // categorical series colours for comparing zones (validated 8-slot palette, light / dark steps); a zone keeps its colour while shown
+  const SERIES = dark ? ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
+    : ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+  const MAXZ = SERIES.length;
+  const slots = {};
   let META, GEO, CONTEXT, T0, N, map, zoneLayer, labelLayer;
   const A = {}, F = {}, zoneShapes = {}, labelPts = {}, charts = {};
   let dayKey, days, dayStart, lastBothDay, localHour;
@@ -22,6 +27,7 @@
   // ---------- formatting ----------
   const fmt = (v, d = 0) => (v == null || !isFinite(v) ? "–" : Number(v).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }));
   const mw = (v, signed = false) => (v == null || !isFinite(v) ? "–" : `${signed && v > 0 ? "+" : v < 0 ? "−" : ""}${fmt(Math.abs(v))} MW`);
+  const num = (v, signed = false) => mw(v, signed).replace(" MW", "");
   const pct = (x) => (x == null || !isFinite(x) ? "–" : `${fmt(x * 100, 0)}%`);
   const fmtDate = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const fmtMonth = (ym) => new Date(ym + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -114,9 +120,12 @@
     }
     if (!n) return null;
     const abs = errs.map(Math.abs).sort((p, q) => p - q);
+    const sorted = Float64Array.from(errs).sort();
+    const quant = (p) => { const h = (n - 1) * p, lo = Math.floor(h), hi = Math.min(n - 1, lo + 1); return sorted[lo] + (sorted[hi] - sorted[lo]) * (h - lo); };
     const cov = saf / n - (sa / n) * (sf / n), va = saa / n - (sa / n) ** 2, vf = sff / n - (sf / n) ** 2;
     return { n, bias: se / n, mae: sae / n, rmse: Math.sqrt(sse / n), p95: abs[Math.min(n - 1, Math.floor(0.95 * n))], maxE, maxAt,
-      dir: dirOk / n, r: va > 0 && vf > 0 ? cov / Math.sqrt(va * vf) : NaN, meanA: sa / n, meanF: sf / n, rel: sae / Math.max(1, sabsA), errs };
+      p1: quant(0.01), p99: quant(0.99),
+      dir: dirOk / n, r: va > 0 && vf > 0 ? cov / Math.sqrt(va * vf) : NaN, meanA: sa / n, meanF: sf / n, rel: sae / Math.max(1, sabsA), errs, sorted };
   }
 
   // ---------- map ----------
@@ -171,11 +180,11 @@
     const val = (r) => (key === "zone" ? r.z : key === "bias" ? Math.abs(r.s.bias) : key === "maxE" ? Math.abs(r.s.maxE) : r.s[key]);
     rows.sort((p, q) => { const a = val(p), b = val(q); return (a > b ? 1 : a < b ? -1 : 0) * dirn; });
     const th = (k, l, title) => `<th data-k="${k}" title="${title || ""}">${l}${state.sortKey === k ? (state.sortDir > 0 ? " ▲" : " ▼") : ""}</th>`;
-    $("#table").innerHTML = `<thead><tr>${th("zone", "Zone")}${th("bias", "Bias", "sorted by absolute bias")}${th("mae", "MAE")}${th("rmse", "RMSE")}${th("p95", "P95")}${th("maxE", "Max")}${th("dir", "Direction")}${th("r", "r", "correlation")}</tr></thead><tbody>` +
-      rows.map(({ z, s }) => `<tr data-z="${z}" class="${z === state.zone ? "sel" : ""}"><td>${short(z)}</td><td>${mw(s.bias, true)}</td><td>${mw(s.mae)}</td><td>${mw(s.rmse)}</td>
-        <td>${mw(s.p95)}</td><td>${mw(s.maxE, true)}</td><td>${pct(s.dir)}</td><td>${fmt(s.r, 2)}</td></tr>`).join("") + "</tbody>";
+    $("#table").innerHTML = `<thead><tr>${th("zone", "Zone")}${th("bias", "Bias (MW)", "sorted by absolute bias")}${th("mae", "MAE")}${th("rmse", "RMSE")}${th("p1", "P1", "1st percentile of the error: 1% of hours are below this")}${th("p99", "P99", "99th percentile of the error: 1% of hours are above this")}${th("p95", "P95 |e|", "95th percentile of |error|")}${th("maxE", "Max")}${th("dir", "Direction")}${th("r", "r", "correlation")}</tr></thead><tbody>` +
+      rows.map(({ z, s }) => `<tr data-z="${z}" class="${z === state.zone ? "sel" : ""}"><td>${short(z)}</td><td>${num(s.bias, true)}</td><td>${num(s.mae)}</td><td>${num(s.rmse)}</td>
+        <td>${num(s.p1, true)}</td><td>${num(s.p99, true)}</td><td>${num(s.p95)}</td><td>${num(s.maxE, true)}</td><td>${pct(s.dir)}</td><td>${fmt(s.r, 2)}</td></tr>`).join("") + "</tbody>";
     $("#table").querySelectorAll("th").forEach((h) => h.addEventListener("click", () => {
-      const k = h.dataset.k; state.sortDir = state.sortKey === k ? -state.sortDir : k === "zone" || k === "dir" || k === "r" ? 1 : -1; state.sortKey = k; renderTable(all);
+      const k = h.dataset.k; state.sortDir = state.sortKey === k ? -state.sortDir : k === "zone" || k === "dir" || k === "r" || k === "p1" ? 1 : -1; state.sortKey = k; renderTable(all);
     }));
     $("#table").querySelectorAll("tbody tr").forEach((tr) => tr.addEventListener("click", () => selectZone(tr.dataset.z)));
     const maes = rows.map((r) => r.s.mae);
@@ -195,49 +204,76 @@
     $("#zone-title").textContent = `${NAMES[z]} (${short(z)})`;
     $("#zone-pills").innerHTML = META.zones.map((k) => `<button data-z="${k}" class="${k === z ? "on" : ""}">${short(k)}</button>`).join("");
     $("#zone-pills").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => selectZone(b.dataset.z)));
+    assignSlots([z, ...state.compare]); renderSeriesZones();
     if (!s) { $("#zone-stats").innerHTML = `<p class="note">No overlapping data in this period.</p>`; Object.values(charts).forEach((c) => c.destroy()); return; }
     const tile = (k, v, sub = "") => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="k">${sub}</div>` : ""}</div>`;
     $("#zone-stats").innerHTML = tile("Bias", mw(s.bias, true), "actual − forecast") + tile("MAE", mw(s.mae), `${pct(s.rel)} of mean |NP|`) +
-      tile("RMSE", mw(s.rmse)) + tile("P95 |error|", mw(s.p95)) + tile("Largest error", mw(s.maxE, true), s.maxAt >= 0 ? fmtHour(T0 + s.maxAt * H) : "") +
+      tile("RMSE", mw(s.rmse)) + tile("P1 error", mw(s.p1, true), "1% of hours below") + tile("P99 error", mw(s.p99, true), "1% of hours above") +
+      tile("P95 |error|", mw(s.p95)) + tile("Largest error", mw(s.maxE, true), s.maxAt >= 0 ? fmtHour(T0 + s.maxAt * H) : "") +
       tile("Direction right", pct(s.dir), "same sign as actual") + tile("Correlation", fmt(s.r, 2)) +
       tile("Mean actual / forecast", `${mw(s.meanA, true)}`, `forecast ${mw(s.meanF, true)}`) + tile("Hours", fmt(s.n));
     const c = chartColors();
 
-    // time series: hourly up to ~2 months, daily means beyond
+    // time series: hourly up to ~2 months, daily means beyond; the selected zone plus any compared zones
     const hourly = r.ndays <= 62;
-    const ptsA = [], ptsF = [], ptsE = [];
-    if (hourly) {
-      for (let i = r.h0; i <= r.h1; i++) {
-        const x = T0 + i * H, a = A[z][i], f = F[z][i];
-        ptsA.push({ x, y: a === a ? a : null }); ptsF.push({ x, y: f === f ? f : null }); ptsE.push({ x, y: a === a && f === f ? a - f : null });
-      }
-    } else {
-      for (let d = r.d0; d <= r.d1; d++) {
-        let sa = 0, sf = 0, na = 0, nf = 0, se = 0, ne = 0;
-        for (let i = dayStart[d]; i < dayStart[d + 1]; i++) {
-          const a = A[z][i], f = F[z][i];
-          if (a === a) { sa += a; na++; } if (f === f) { sf += f; nf++; } if (a === a && f === f) { se += a - f; ne++; }
+    const shown = [z, ...state.compare];
+    const multi = shown.length > 1;
+    function seriesFor(k) {
+      const ptsA = [], ptsF = [], ptsE = [];
+      if (hourly) {
+        for (let i = r.h0; i <= r.h1; i++) {
+          const x = T0 + i * H, a = A[k][i], f = F[k][i];
+          ptsA.push({ x, y: a === a ? a : null }); ptsF.push({ x, y: f === f ? f : null }); ptsE.push({ x, y: a === a && f === f ? a - f : null });
         }
-        const x = Date.parse(days[d] + "T12:00:00Z");
-        ptsA.push({ x, y: na ? sa / na : null }); ptsF.push({ x, y: nf ? sf / nf : null }); ptsE.push({ x, y: ne ? se / ne : null });
+      } else {
+        for (let d = r.d0; d <= r.d1; d++) {
+          let sa = 0, sf = 0, na = 0, nf = 0, se = 0, ne = 0;
+          for (let i = dayStart[d]; i < dayStart[d + 1]; i++) {
+            const a = A[k][i], f = F[k][i];
+            if (a === a) { sa += a; na++; } if (f === f) { sf += f; nf++; } if (a === a && f === f) { se += a - f; ne++; }
+          }
+          const x = Date.parse(days[d] + "T12:00:00Z");
+          ptsA.push({ x, y: na ? sa / na : null }); ptsF.push({ x, y: nf ? sf / nf : null }); ptsE.push({ x, y: ne ? se / ne : null });
+        }
+      }
+      return { ptsA, ptsF, ptsE };
+    }
+    const S = Object.fromEntries(shown.map((k) => [k, seriesFor(k)]));
+    const res = hourly ? "hourly" : "daily average";
+    $("#series-title").textContent = state.view === "values"
+      ? `Actual vs forecast net position (${res})${multi ? ` · ${shown.length} zones` : ""}`
+      : `Forecast error, actual − forecast (${res})${multi ? ` · ${shown.length} zones` : ""}`;
+    $("#series-note").textContent = (multi ? (state.view === "values" ? `${state.lines === "both" ? "Solid: actual, dashed: forecast. " : ""}Colours as on the zone buttons above. ` : "Colours as on the zone buttons above. ") : "") +
+      `Drag across the chart to zoom, Shift + drag to pan.${hourly ? "" : " Longer periods are shown as daily averages; zoom in and use the zoomed range to see hours."}`;
+    $("#lines-seg").hidden = state.view !== "values";
+    const xFmt = (v) => new Date(v).toLocaleDateString("en-GB", { timeZone: "Europe/Brussels", day: "numeric", month: "short", ...(hourly && r.ndays <= 3 ? { hour: "2-digit" } : {}), ...(r.ndays > 400 ? { year: "2-digit" } : {}) });
+    const showA = state.lines !== "f", showF = state.lines !== "a";
+    let datasets;
+    if (!multi) {
+      const { ptsA, ptsF, ptsE } = S[z];
+      datasets = state.view === "values"
+        ? [showA && { label: "Actual", data: ptsA, borderColor: c.acc, borderWidth: 1.6, pointRadius: 0, spanGaps: false },
+           showF && { label: "Forecast (D2CF)", data: ptsF, borderColor: c.text2, borderWidth: 1.4, borderDash: [5, 4], pointRadius: 0, spanGaps: false }].filter(Boolean)
+        : [{ label: "Error", data: ptsE, borderColor: c.acc, borderWidth: 1.2, pointRadius: 0, spanGaps: false,
+             fill: { target: { value: 0 }, above: "rgba(214,58,59,0.25)", below: "rgba(27,100,190,0.25)" } }];
+    } else {
+      datasets = [];
+      for (const k of shown) {
+        const col = zoneColor(k), base = { borderColor: col, backgroundColor: col, pointRadius: 0, spanGaps: false };
+        if (state.view === "values") {
+          if (showA) datasets.push({ ...base, label: `${short(k)} actual`, data: S[k].ptsA, borderWidth: 1.6 });
+          if (showF) datasets.push({ ...base, label: `${short(k)} forecast`, data: S[k].ptsF, borderWidth: 1.4, borderDash: showA ? [5, 4] : [] });
+        } else datasets.push({ ...base, label: `${short(k)} error`, data: S[k].ptsE, borderWidth: 1.3 });
       }
     }
-    $("#series-title").textContent = state.view === "values" ? `Actual vs forecast net position (${hourly ? "hourly" : "daily average"})` : `Forecast error, actual − forecast (${hourly ? "hourly" : "daily average"})`;
-    $("#series-note").textContent = `Drag across the chart to zoom, Shift + drag to pan.${hourly ? "" : " Longer periods are shown as daily averages; zoom in and use the zoomed range to see hours."}`;
-    const xFmt = (v) => new Date(v).toLocaleDateString("en-GB", { timeZone: "Europe/Brussels", day: "numeric", month: "short", ...(hourly && r.ndays <= 3 ? { hour: "2-digit" } : {}), ...(r.ndays > 400 ? { year: "2-digit" } : {}) });
-    const datasets = state.view === "values"
-      ? [{ label: "Actual", data: ptsA, borderColor: c.acc, borderWidth: 1.6, pointRadius: 0, spanGaps: false },
-         { label: "Forecast (D2CF)", data: ptsF, borderColor: c.text2, borderWidth: 1.4, borderDash: [5, 4], pointRadius: 0, spanGaps: false }]
-      : [{ label: "Error", data: ptsE, borderColor: c.acc, borderWidth: 1.2, pointRadius: 0, spanGaps: false,
-           fill: { target: { value: 0 }, above: "rgba(214,58,59,0.25)", below: "rgba(27,100,190,0.25)" } }];
+    const ptsA = S[z].ptsA;
     const xmin = ptsA.length ? ptsA[0].x : 0, xmax = ptsA.length ? ptsA[ptsA.length - 1].x : 1;
     mkChart("#c-series", {
       type: "line", data: { datasets },
       options: { responsive: true, maintainAspectRatio: false, animation: false, parsing: false, normalized: true,
-        interaction: { mode: "nearest", axis: "x", intersect: false },
+        interaction: { mode: "index", intersect: false },
         plugins: {
-          legend: { display: state.view === "values", labels: { color: c.text, boxWidth: 14 } },
-          decimation: { enabled: true, algorithm: "lttb", samples: 1500 },
+          legend: { display: !multi && state.view === "values", labels: { color: c.text, boxWidth: 14 } },
           tooltip: { callbacks: { title: (it) => (hourly ? fmtHour(it[0].parsed.x) : fmtDate(new Date(it[0].parsed.x).toISOString().slice(0, 10))), label: (it) => `${it.dataset.label}: ${mw(it.parsed.y, true)}` } },
           zoom: { limits: { x: { min: xmin, max: xmax } }, pan: { enabled: true, mode: "x", modifierKey: "shift" },
             zoom: { drag: { enabled: true, backgroundColor: "rgba(27,100,190,0.12)" }, mode: "x" } },
@@ -246,20 +282,34 @@
     });
 
     // histogram
-    const sorted = [...s.errs].sort((p, q) => p - q), q = (x) => sorted[Math.min(sorted.length - 1, Math.floor(x * sorted.length))];
+    const sorted = s.sorted, q = (x) => sorted[Math.min(sorted.length - 1, Math.floor(x * sorted.length))];
     const lo = q(0.005), hi = q(0.995), step = niceStep(Math.max(10, (hi - lo) / 30));
     const b0 = Math.floor(lo / step) * step, nb = Math.max(1, Math.ceil((hi - b0) / step));
     const counts = new Array(nb).fill(0);
     for (const e of s.errs) counts[Math.max(0, Math.min(nb - 1, Math.floor((e - b0) / step)))]++;
+    // dashed markers at P1 and P99 (bins are categories, so interpolate between bin centres)
+    const pMarks = { id: "pmarks", afterDatasetsDraw(ch) {
+      const xs = ch.scales.x, ya = ch.chartArea, ctx = ch.ctx;
+      const px = (v) => { const c0 = xs.getPixelForValue(0), w = nb > 1 ? xs.getPixelForValue(1) - c0 : ya.right - ya.left; return c0 + ((v - b0) / step - 0.5) * w; };
+      ctx.save(); ctx.strokeStyle = c.text; ctx.fillStyle = c.text; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.font = "11px system-ui, sans-serif"; ctx.textBaseline = "middle";
+      for (const [lab, v, inward] of [["P1", s.p1, 1], ["P99", s.p99, -1]]) {
+        const x = Math.max(ya.left, Math.min(ya.right, px(v))), t = `${lab} ${mw(v, true)}`, w = ctx.measureText(t).width;
+        ctx.beginPath(); ctx.moveTo(x, ya.top); ctx.lineTo(x, ya.bottom); ctx.stroke();
+        // label sits beside the line, towards the centre of the distribution, kept inside the plot
+        let tx = inward > 0 ? x + 4 : x - 4 - w; tx = Math.max(ya.left + 2, Math.min(ya.right - w - 2, tx));
+        ctx.fillText(t, tx, ya.top - 9);
+      }
+      ctx.restore();
+    } };
     mkChart("#c-hist", {
-      type: "bar",
+      type: "bar", plugins: [pMarks],
       data: { labels: counts.map((_, i) => b0 + i * step), datasets: [{ data: counts.map((v) => (100 * v) / s.n), backgroundColor: counts.map((_, i) => (b0 + (i + 0.5) * step >= 0 ? "#ec6b6b" : "#338ced")), borderRadius: 2, barPercentage: 1, categoryPercentage: 0.95 }] },
-      options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, layout: { padding: { top: 18 } }, plugins: { legend: { display: false },
         tooltip: { callbacks: { title: (it) => `${fmt(+it[0].label)} … ${fmt(+it[0].label + step)} MW`, label: (it) => `${fmt(it.parsed.y, 1)}% of hours` } } },
         scales: { x: { grid: { display: false }, ticks: { color: c.text2, maxRotation: 0, autoSkip: true, maxTicksLimit: 9, callback: function (v) { return fmt(+this.getLabelForValue(v)); } } },
           y: { grid: { color: c.border }, ticks: { color: c.text2, callback: (v) => v + "%" } } } },
     });
-    $("#hist-note").textContent = `Bins of ${fmt(step)} MW; the outer 0.5% on each side are counted in the end bins. Red: actual above forecast.`;
+    $("#hist-note").textContent = `Bins of ${fmt(step)} MW; the outer 0.5% on each side are counted in the end bins. Red: actual above forecast. Dashed lines: P1 and P99, with 98% of hours between them.`;
 
     // by hour of day
     const hb = new Array(24).fill(0), hm = new Array(24).fill(0), hn = new Array(24).fill(0);
@@ -291,7 +341,38 @@
     void mc;
   }
 
-  function selectZone(z) { state.zone = z; render(); }
+  function selectZone(z) {
+    if (z === state.zone) return;
+    // keep the same set of zones on the chart: a compared zone that becomes the selected one swaps places with it
+    const i = state.compare.indexOf(z);
+    if (i >= 0) state.compare[i] = state.zone;
+    state.zone = z; render();
+  }
+
+  // ---------- zone comparison in the time series ----------
+  function assignSlots(shown) {
+    for (const k of Object.keys(slots)) if (!shown.includes(k)) delete slots[k];
+    for (const k of shown) if (!(k in slots)) { const used = new Set(Object.values(slots)); let i = 0; while (used.has(i)) i++; slots[k] = i; }
+  }
+  const zoneColor = (k) => SERIES[slots[k] ?? 0];
+  function renderSeriesZones() {
+    const shown = [state.zone, ...state.compare], full = shown.length >= MAXZ;
+    $("#series-zones").innerHTML = META.zones.map((k) => {
+      const on = shown.includes(k), main = k === state.zone;
+      const title = main ? "Selected zone (change it with the buttons above or ↑/↓)" : on ? "Remove from the chart" : full ? `Up to ${MAXZ} zones at once` : "Add to the chart";
+      return `<button data-z="${k}" class="${on ? "in" : ""}${main ? " main" : ""}" ${main || (!on && full) ? "disabled" : ""} title="${title}" aria-pressed="${on}">` +
+        `${on ? `<i class="dot" style="background:${zoneColor(k)}"></i>` : ""}${short(k)}</button>`;
+    }).join("");
+    $("#series-zones").querySelectorAll("button:not([disabled])").forEach((b) => b.addEventListener("click", () => toggleCompare(b.dataset.z)));
+    $("#compare-clear").hidden = !state.compare.length;
+    document.querySelectorAll("[data-l]").forEach((b) => b.classList.toggle("on", b.dataset.l === state.lines));
+  }
+  function toggleCompare(k) {
+    const i = state.compare.indexOf(k);
+    if (i >= 0) state.compare.splice(i, 1);
+    else if (state.compare.length + 1 < MAXZ) state.compare.push(k);
+    render();
+  }
 
   // ---------- controls ----------
   function buildControls() {
@@ -308,6 +389,8 @@
     $("#next").addEventListener("click", () => shiftPeriod(1));
     document.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", () => { state.metric = b.dataset.m; render(); }));
     document.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.v; render(); }));
+    $("#compare-clear").addEventListener("click", () => { state.compare = []; render(); });
+    document.querySelectorAll("[data-l]").forEach((b) => b.addEventListener("click", () => { state.lines = b.dataset.l; render(); }));
     $("#zoom-reset").addEventListener("click", () => charts["#c-series"] && charts["#c-series"].resetZoom());
     $("#zoom-apply").addEventListener("click", () => {
       const ch = charts["#c-series"]; if (!ch) return;
@@ -342,11 +425,15 @@
     if (h.get("z") && META.zones.includes(h.get("z"))) state.zone = h.get("z");
     if (["bias", "mae", "rmse", "rel"].includes(h.get("m"))) state.metric = h.get("m");
     if (h.get("v") === "error") state.view = "error";
+    if (h.get("c")) state.compare = [...new Set(h.get("c").split(",").filter((k) => META.zones.includes(k) && k !== state.zone))].slice(0, MAXZ - 1);
+    if (["a", "f"].includes(h.get("l"))) state.lines = h.get("l");
   }
   function writeHash() {
     const h = new URLSearchParams({ p: state.period, z: state.zone });
     if (state.metric !== "bias") h.set("m", state.metric);
     if (state.view !== "values") h.set("v", state.view);
+    if (state.compare.length) h.set("c", state.compare.join(","));
+    if (state.lines !== "both") h.set("l", state.lines);
     history.replaceState(null, "", "#" + h.toString());
   }
 
