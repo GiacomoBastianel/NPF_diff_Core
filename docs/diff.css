@@ -23,9 +23,9 @@ td .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2p
 .zone-pills button { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--surface); color: var(--text); cursor: pointer; }
 .zone-pills button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.series-zones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; }
+.series-zones { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px; }
 .series-zones .lbl { font-size: 12px; color: var(--text-2); }
-.series-zones #lines-seg { margin-left: auto; }
+.series-zones .hint { margin-left: auto; }
 .zone-pills.compare button { color: var(--text-2); }
 .zone-pills.compare button.in { color: var(--text); border-color: var(--text-2); font-weight: 600; }
 .zone-pills.compare button.main { cursor: default; opacity: 1; }

@@ -7,7 +7,7 @@
 <meta name="description" content="Actual Core day-ahead net positions compared with the D2CF forecast, per bidding zone, from JAO data.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="diff.css?v=3">
+<link rel="stylesheet" href="diff.css?v=4">
 </head>
 <body>
 <header class="top sticky">
@@ -77,27 +77,28 @@
       <div class="zone-pills" id="zone-pills" role="group" aria-label="Zone"></div>
     </div>
     <div class="stats" id="zone-stats"></div>
+    <div class="series-zones card">
+      <span class="lbl">Zones on charts</span>
+      <div class="zone-pills compare" id="series-zones" role="group" aria-label="Zones shown on the time series, distribution and hour-of-day charts"></div>
+      <button class="chip small" id="compare-clear" hidden>Only selected zone</button>
+      <span class="lbl hint">Applies to the time series, distribution and hour-of-day charts.</span>
+    </div>
 
     <div class="card" id="sec-series">
       <div class="card-head">
         <h3 id="series-title">Actual vs forecast</h3>
         <div class="card-tools">
+          <div class="seg small" id="lines-seg" role="group" aria-label="Lines shown">
+            <button data-l="both" class="on">Actual + forecast</button>
+            <button data-l="a">Actual</button>
+            <button data-l="f">Forecast</button>
+          </div>
           <div class="seg small" role="group" aria-label="Series">
             <button data-v="values" class="on">Values</button>
             <button data-v="error">Error</button>
           </div>
           <button class="chip small" id="zoom-reset">Reset zoom</button>
           <button class="chip small" id="zoom-apply">Use zoomed range as period</button>
-        </div>
-      </div>
-      <div class="series-zones">
-        <span class="lbl">Zones on chart</span>
-        <div class="zone-pills compare" id="series-zones" role="group" aria-label="Zones shown on the time series"></div>
-        <button class="chip small" id="compare-clear" hidden>Only selected zone</button>
-        <div class="seg small" id="lines-seg" role="group" aria-label="Lines shown">
-          <button data-l="both" class="on">Actual + forecast</button>
-          <button data-l="a">Actual</button>
-          <button data-l="f">Forecast</button>
         </div>
       </div>
       <div class="chart-box tall"><canvas id="c-series"></canvas></div>
@@ -111,15 +112,16 @@
         <p class="note" id="hist-note"></p>
       </div>
       <div class="card" id="sec-profile">
-        <div class="card-head"><h3>Error by hour of day (local time)</h3></div>
+        <div class="card-head"><h3>Error by hour of day (local time)</h3>
+          <div class="seg small" id="hour-seg" role="group" aria-label="Measure" hidden><button data-hm="mae" class="on">MAE</button><button data-hm="bias">Bias</button></div></div>
         <div class="chart-box"><canvas id="c-hour"></canvas></div>
-        <p class="note">Bars: bias. Line: MAE.</p>
+        <p class="note" id="hour-note">Bars: bias. Line: MAE.</p>
       </div>
     </div>
     <div class="card" id="sec-month">
-      <div class="card-head"><h3>Error by month</h3></div>
+      <div class="card-head"><h3 id="month-title">Error by month</h3></div>
       <div class="chart-box"><canvas id="c-month"></canvas></div>
-      <p class="note">Bars: bias. Line: MAE. Click a month to select it as the period.</p>
+      <p class="note">Selected zone only. Bars: bias. Line: MAE. Click a month to select it as the period.</p>
     </div>
   </section>
 
@@ -135,6 +137,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

@@ -14,7 +14,7 @@
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const $ = (s) => document.querySelector(s);
 
-  const state = { period: "last90", zone: "DE_LU", compare: [], lines: "both", metric: "bias", view: "values", sortKey: "mae", sortDir: -1 };
+  const state = { period: "last90", zone: "DE_LU", compare: [], lines: "both", hourMetric: "mae", metric: "bias", view: "values", sortKey: "mae", sortDir: -1 };
   // categorical series colours for comparing zones (validated 8-slot palette, light / dark steps); a zone keeps its colour while shown
   const SERIES = dark ? ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
     : ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
@@ -281,7 +281,8 @@
         scales: baseScales(c, { type: "linear", min: xmin, max: xmax, ticks: { color: c.text2, maxRotation: 0, maxTicksLimit: 8, callback: (v) => xFmt(v) } }) },
     });
 
-    // histogram
+    // histogram: bars for one zone; one line per zone, on common bins, when comparing
+    if (multi) renderHistMulti(); else {
     const sorted = s.sorted, q = (x) => sorted[Math.min(sorted.length - 1, Math.floor(x * sorted.length))];
     const lo = q(0.005), hi = q(0.995), step = niceStep(Math.max(10, (hi - lo) / 30));
     const b0 = Math.floor(lo / step) * step, nb = Math.max(1, Math.ceil((hi - b0) / step));
@@ -310,10 +311,54 @@
           y: { grid: { color: c.border }, ticks: { color: c.text2, callback: (v) => v + "%" } } } },
     });
     $("#hist-note").textContent = `Bins of ${fmt(step)} MW; the outer 0.5% on each side are counted in the end bins. Red: actual above forecast. Dashed lines: P1 and P99, with 98% of hours between them.`;
+    }
+    function renderHistMulti() {
+      const SS = shown.map((k) => [k, stats(k, r.h0, r.h1)]).filter(([, t]) => t);
+      const q = (t, x) => t.sorted[Math.min(t.n - 1, Math.floor(x * t.n))];
+      const lo = Math.min(...SS.map(([, t]) => q(t, 0.005))), hi = Math.max(...SS.map(([, t]) => q(t, 0.995)));
+      const step = niceStep(Math.max(10, (hi - lo) / 30)), b0 = Math.floor(lo / step) * step, nb = Math.max(1, Math.ceil((hi - b0) / step));
+      const labels = Array.from({ length: nb }, (_, i) => b0 + i * step);
+      const datasets = SS.map(([k, t]) => {
+        const cnt = new Array(nb).fill(0);
+        for (const e of t.errs) cnt[Math.max(0, Math.min(nb - 1, Math.floor((e - b0) / step)))]++;
+        return { label: short(k), data: cnt.map((v) => (100 * v) / t.n), borderColor: zoneColor(k), backgroundColor: zoneColor(k), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15 };
+      });
+      mkChart("#c-hist", {
+        type: "line", data: { labels, datasets },
+        options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+          plugins: { legend: { labels: { color: c.text, boxWidth: 14, boxHeight: 2 } },
+            tooltip: { callbacks: { title: (it) => `${fmt(+it[0].label)} … ${fmt(+it[0].label + step)} MW`, label: (it) => `${it.dataset.label}: ${fmt(it.parsed.y, 1)}% of hours` } } },
+          scales: { x: { grid: { color: (ctx) => (labels[ctx.index] === 0 ? c.text2 : "transparent") }, ticks: { color: c.text2, maxRotation: 0, autoSkip: true, maxTicksLimit: 9, callback: function (v) { return fmt(+this.getLabelForValue(v)); } } },
+            y: { grid: { color: c.border }, ticks: { color: c.text2, callback: (v) => v + "%" } } } },
+      });
+      $("#hist-note").textContent = `Share of hours per ${fmt(step)} MW bin, same bins for every zone; the outer 0.5% are counted in the end bins. ` +
+        `P1 / P99: ${SS.map(([k, t]) => `${short(k)} ${num(t.p1, true)} / ${num(t.p99, true)}`).join(" · ")} MW.`;
+    }
 
-    // by hour of day
-    const hb = new Array(24).fill(0), hm = new Array(24).fill(0), hn = new Array(24).fill(0);
-    for (let i = r.h0; i <= r.h1; i++) { const a = A[z][i], f = F[z][i]; if (a === a && f === f) { const h = localHour[i]; hb[h] += a - f; hm[h] += Math.abs(a - f); hn[h]++; } }
+    // by hour of day: bias bars + MAE line for one zone; one line per zone for the chosen measure when comparing
+    const byHour = (k) => {
+      const hb = new Array(24).fill(0), hm = new Array(24).fill(0), hn = new Array(24).fill(0);
+      for (let i = r.h0; i <= r.h1; i++) { const a = A[k][i], f = F[k][i]; if (a === a && f === f) { const h = localHour[i]; hb[h] += a - f; hm[h] += Math.abs(a - f); hn[h]++; } }
+      return { hb, hm, hn };
+    };
+    $("#hour-seg").hidden = !multi;
+    document.querySelectorAll("[data-hm]").forEach((b) => b.classList.toggle("on", b.dataset.hm === state.hourMetric));
+    if (multi) {
+      const isBias = state.hourMetric === "bias";
+      mkChart("#c-hour", {
+        type: "line",
+        data: { labels: Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0")), datasets: shown.map((k) => {
+          const { hb, hm, hn } = byHour(k), src = isBias ? hb : hm;
+          return { label: short(k), data: src.map((v, h) => (hn[h] ? v / hn[h] : null)), borderColor: zoneColor(k), backgroundColor: zoneColor(k), borderWidth: 2, pointRadius: 2 };
+        }) },
+        options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+          plugins: { legend: { labels: { color: c.text, boxWidth: 14, boxHeight: 2 } }, tooltip: { callbacks: { title: (it) => `${it[0].label}:00–${it[0].label}:59`, label: (it) => `${it.dataset.label}: ${mw(it.parsed.y, isBias)}` } } },
+          scales: baseScales(c) },
+      });
+      $("#hour-note").textContent = isBias ? "Mean error (actual − forecast) per hour of day, per zone." : "Mean absolute error per hour of day, per zone.";
+    } else {
+    const { hb, hm, hn } = byHour(z);
+    $("#hour-note").textContent = "Bars: bias. Line: MAE.";
     mkChart("#c-hour", {
       type: "bar",
       data: { labels: hb.map((_, h) => String(h).padStart(2, "0")), datasets: [
@@ -323,11 +368,13 @@
         plugins: { legend: { labels: { color: c.text, boxWidth: 14 } }, tooltip: { callbacks: { title: (it) => `${it[0].label}:00–${it[0].label}:59`, label: (it) => `${it.dataset.label}: ${mw(it.parsed.y, it.dataset.label === "Bias")}` } } },
         scales: baseScales(c) },
     });
+    }
 
     // by month
     const mk = new Map();
     for (let i = r.h0; i <= r.h1; i++) { const a = A[z][i], f = F[z][i]; if (a === a && f === f) { const k = dayKey[i].slice(0, 7); const o = mk.get(k) || { b: 0, m: 0, n: 0 }; o.b += a - f; o.m += Math.abs(a - f); o.n++; mk.set(k, o); } }
     const months = [...mk.keys()].sort();
+    $("#month-title").textContent = `Error by month · ${short(z)}`;
     const mc = mkChart("#c-month", {
       type: "bar",
       data: { labels: months, datasets: [
@@ -394,6 +441,7 @@
     document.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.v; render(); }));
     $("#compare-clear").addEventListener("click", () => { state.compare = []; render(); });
     document.querySelectorAll("[data-l]").forEach((b) => b.addEventListener("click", () => { state.lines = b.dataset.l; render(); }));
+    document.querySelectorAll("[data-hm]").forEach((b) => b.addEventListener("click", () => { state.hourMetric = b.dataset.hm; render(); }));
     $("#zoom-reset").addEventListener("click", () => charts["#c-series"] && charts["#c-series"].resetZoom());
     $("#zoom-apply").addEventListener("click", () => {
       const ch = charts["#c-series"]; if (!ch) return;
@@ -430,6 +478,7 @@
     if (h.get("v") === "error") state.view = "error";
     if (h.get("c")) state.compare = [...new Set(h.get("c").split(",").filter((k) => META.zones.includes(k) && k !== state.zone))].slice(0, MAXZ - 1);
     if (["a", "f"].includes(h.get("l"))) state.lines = h.get("l");
+    if (h.get("hm") === "bias") state.hourMetric = "bias";
   }
   function writeHash() {
     const h = new URLSearchParams({ p: state.period, z: state.zone });
@@ -437,6 +486,7 @@
     if (state.view !== "values") h.set("v", state.view);
     if (state.compare.length) h.set("c", state.compare.join(","));
     if (state.lines !== "both") h.set("l", state.lines);
+    if (state.hourMetric !== "mae") h.set("hm", state.hourMetric);
     history.replaceState(null, "", "#" + h.toString());
   }
 
