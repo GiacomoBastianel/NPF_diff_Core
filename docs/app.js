@@ -243,7 +243,8 @@
     $("#series-title").textContent = state.view === "values"
       ? `Actual vs forecast net position (${res})${multi ? ` · ${shown.length} zones` : ""}`
       : `Forecast error, actual − forecast (${res})${multi ? ` · ${shown.length} zones` : ""}`;
-    $("#series-note").textContent = (multi ? (state.view === "values" ? `${state.lines === "both" ? "Solid: actual, dashed: forecast. " : ""}Colours as on the zone buttons above. ` : "Colours as on the zone buttons above. ") : "") +
+    const convention = state.view === "values" ? "Net position: > 0 export, < 0 import (MW). " : "Error = actual − forecast: > 0 the zone exported more (or imported less) than forecast (MW). ";
+    $("#series-note").textContent = convention + (multi ? (state.view === "values" ? `${state.lines === "both" ? "Solid: actual, dashed: forecast. " : ""}Colours as on the zone buttons above. ` : "Colours as on the zone buttons above. ") : "") +
       `Drag across the chart to zoom, Shift + drag to pan.${hourly ? "" : " Longer periods are shown as daily averages; zoom in and use the zoomed range to see hours."}`;
     $("#lines-seg").hidden = state.view !== "values";
     const xFmt = (v) => new Date(v).toLocaleDateString("en-GB", { timeZone: "Europe/Brussels", day: "numeric", month: "short", ...(hourly && r.ndays <= 3 ? { hour: "2-digit" } : {}), ...(r.ndays > 400 ? { year: "2-digit" } : {}) });
@@ -267,6 +268,11 @@
       }
     }
     const ptsA = S[z].ptsA;
+    const seriesScales = baseScales(c, { type: "linear", min: xmin0(), max: xmax0(), ticks: { color: c.text2, maxRotation: 0, maxTicksLimit: 8, callback: (v) => xFmt(v) } });
+    seriesScales.y.title = { display: true, color: c.text2, font: { size: 11 },
+      text: state.view === "values" ? "◀ import   ·   MW   ·   export ▶" : "◀ below forecast   ·   MW   ·   above forecast ▶" };
+    function xmin0() { return ptsA.length ? ptsA[0].x : 0; }
+    function xmax0() { return ptsA.length ? ptsA[ptsA.length - 1].x : 1; }
     const xmin = ptsA.length ? ptsA[0].x : 0, xmax = ptsA.length ? ptsA[ptsA.length - 1].x : 1;
     mkChart("#c-series", {
       type: "line", data: { datasets },
@@ -278,7 +284,7 @@
           zoom: { limits: { x: { min: xmin, max: xmax } }, pan: { enabled: true, mode: "x", modifierKey: "shift" },
             zoom: { drag: { enabled: true, backgroundColor: "rgba(27,100,190,0.12)" }, mode: "x" } },
         },
-        scales: baseScales(c, { type: "linear", min: xmin, max: xmax, ticks: { color: c.text2, maxRotation: 0, maxTicksLimit: 8, callback: (v) => xFmt(v) } }) },
+        scales: seriesScales },
     });
 
     // histogram: bars for one zone; one line per zone, on common bins, when comparing
