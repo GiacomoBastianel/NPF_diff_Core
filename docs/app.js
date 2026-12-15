@@ -359,8 +359,9 @@
     const shown = [state.zone, ...state.compare], full = shown.length >= MAXZ;
     $("#series-zones").innerHTML = META.zones.map((k) => {
       const on = shown.includes(k), main = k === state.zone;
-      const title = main ? "Selected zone (change it with the buttons above or ↑/↓)" : on ? "Remove from the chart" : full ? `Up to ${MAXZ} zones at once` : "Add to the chart";
-      return `<button data-z="${k}" class="${on ? "in" : ""}${main ? " main" : ""}" ${main || (!on && full) ? "disabled" : ""} title="${title}" aria-pressed="${on}">` +
+      const only = main && shown.length === 1;
+      const title = only ? "At least one zone stays on the chart" : main ? "Remove from the chart (the details below move to the next zone on the chart)" : on ? "Remove from the chart" : full ? `Up to ${MAXZ} zones at once` : "Add to the chart";
+      return `<button data-z="${k}" class="${on ? "in" : ""}${only ? " main" : ""}" ${only || (!on && full) ? "disabled" : ""} title="${title}" aria-pressed="${on}">` +
         `${on ? `<i class="dot" style="background:${zoneColor(k)}"></i>` : ""}${short(k)}</button>`;
     }).join("");
     $("#series-zones").querySelectorAll("button:not([disabled])").forEach((b) => b.addEventListener("click", () => toggleCompare(b.dataset.z)));
@@ -368,6 +369,8 @@
     document.querySelectorAll("[data-l]").forEach((b) => b.classList.toggle("on", b.dataset.l === state.lines));
   }
   function toggleCompare(k) {
+    // removing the selected zone: the first other zone on the chart becomes the selected one
+    if (k === state.zone) { if (state.compare.length) { state.zone = state.compare.shift(); render(); } return; }
     const i = state.compare.indexOf(k);
     if (i >= 0) state.compare.splice(i, 1);
     else if (state.compare.length + 1 < MAXZ) state.compare.push(k);
